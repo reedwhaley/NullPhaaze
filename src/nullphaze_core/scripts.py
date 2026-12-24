@@ -1,10 +1,12 @@
 # The compatibility records preserve the existing patch API while RDS frames layers and
 # resolves property fields. Keep connection order and untouched raw property bytes intact.
 # Boundary names here: Connection, Instance, Evaluator, parse_layer, encode_layer.
+# NOTE : Script objects don't seem to be documented on the Retro Modding Wiki. I'd be curious to know where you got the info
 """Bounded script records and declarative operations, authored for NullPhaaze."""
 from dataclasses import dataclass
 from .binary import Reader, FormatError, pad, pack
 from .rds_scripts import RdsEvaluator
+from typing import Tuple, List, Dict, Any
 
 
 @dataclass
@@ -25,16 +27,25 @@ class Instance:
 from .rule_values import selected
 
 
+# NOTE : Why do we need this compatibility name ? Why can't we simply use RdsEvaluator ?
 class Evaluator(RdsEvaluator):
     """Compatibility name for the schema-resolved evaluator used by exports."""
 
 
-def parse_layer(data):
+# NOTE : Why do we return truncated data alongside the parsed objects ?
+def parse_layer(data : bytes) -> Tuple[bytes, List[Instance]]:
+    """Get a list of script object instances from a script layer"""
     from .rds_formats import SCRIPT_LAYER, parse_exact
+
     raw = parse_exact(SCRIPT_LAYER, data, padding=(0,))
-    objects = [Instance(obj.type, int(obj.id) & 0xFFFF,
-        [Connection(c.state.value, c.message.value, int(c.target) & 0xFFFF)
-         for c in obj.connections], obj.base_property) for obj in raw.script_instances]
+    objects = [
+        Instance(
+            obj.type, 
+            int(obj.id) & 0xFFFF,
+            [Connection(c.state.value, c.message.value, int(c.target) & 0xFFFF) for c in obj.connections], 
+            obj.base_property
+        ) 
+        for obj in raw.script_instances]
     return data[:10], objects
 
 
@@ -65,32 +76,52 @@ def encode_layer(header, objects, area_index):
         raise FormatError(f'RDS could not build script layer: {error}') from error
 
 
-def apply_layer(data, plan, area_id, area_index, evaluator):
+# NOTE : Not sure what the `rule`s are supposed to be. Can't infer types of `area_id` or `area_index` either
+def apply_layer(data : bytes, plan : Dict[str, Any], area_id : Any, area_index : Any, evaluator : Evaluator) -> bytes :
+    # Do nothing if the data isn't a generated script object
     if data[:4] == b'SGEN':
         return data
+
+    # Fetch relevant layer information from the provided data
     header, objects = parse_layer(data)
     layer = header[8]
     plan = {key: [rule for rule in values if selected(rule, area_id, layer)]
             for key, values in plan.items() if key != 'dependency_patches'}
+
+    # Filter objects set for deletion
     if any(selected(rule, area_id, layer) for rule in plan['layer_clear_patches']):
         objects = []
     objects = [obj for obj in objects if not any(selected(rule, area_id, layer, obj) for rule in plan['object_deletion_patches'])]
+
+    # Append objects set for addition
     for rule in plan['object_addition_patches']:
         if selected(rule, area_id, layer):
             for obj in rule['script_objects']:
-                objects.append(Instance(obj['type'], obj['id'],
-                    [Connection(c['state'], c['message'], c['target']) for c in obj['connections']], obj['script_data']))
+                objects.append(Instance(
+                    obj['type'], obj['id'],
+                    [Connection(c['state'], c['message'], c['target']) for c in obj['connections']], 
+                    obj['script_data']
+                ))
+
+    # NOTE : Why are we going through the same list 4 times ? Is there a reason why we can't simply combine all 4 loops ?
+    # Apply all planned modifications
     for obj in objects:
         for rule in plan['object_modification_patches']:
             if selected(rule, area_id, layer, obj):
                 obj.properties = evaluator.properties_for(obj.kind, obj.properties, rule['property_modifications'])
+
+    # Delete all object connections set for removal
     for obj in objects:
         obj.connections = [connection for connection in obj.connections if not any(
             selected(rule, area_id, layer, obj, connection) for rule in plan['connection_deletion_patches'])]
+
+    # Connect all objects set for connection
     for obj in objects:
         for rule in plan['connection_addition_patches']:
             if selected(rule, area_id, layer, obj):
                 obj.connections.extend(Connection(c['state'], c['message'], c['target']) for c in rule['connections'])
+
+    # Apply all planned connection modifications
     for obj in objects:
         for rule in plan['connection_modification_patches']:
             for connection in obj.connections:
@@ -100,4 +131,5 @@ def apply_layer(data, plan, area_id, area_index, evaluator):
                     # Changing those tags requires a separate gameplay decision.
                     if rule['new_target']:
                         connection.target = rule['new_target'][0]
+    
     return encode_layer(header, objects, area_index)
