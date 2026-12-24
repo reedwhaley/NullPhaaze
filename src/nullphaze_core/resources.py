@@ -15,7 +15,7 @@ from typing import List, Dict, Any
 
 # NOTE : I can't figure out what type dependencies are ; 
 # Even though there is a `Dependency` class, it doesn't have the same operations used here
-def add_dependencies(data : bytes, dependencies : List[Any]) -> cs.Container :
+def add_dependencies(data : bytes, dependencies : List[Dict[str, Any]]) -> bytes :
     """Adds given dependencies to the MREA dependency section of choice"""
     # Parse the data according to the dependecy section schema in RDS
     schema = _CATEGORY_ENCODINGS['dependencies_section']
@@ -33,7 +33,7 @@ def add_dependencies(data : bytes, dependencies : List[Any]) -> cs.Container :
 
 
 # NOTE : the `codec` argument is unused
-def patch_mrea(data : bytes, identity : Any, area_index : Any, plan : Dict[str, Any], codec : Any, evaluator : Evaluator) -> cs.Container :
+def patch_mrea(data : bytes, identity : Any, area_index : Any, plan : Dict[str, Any], codec : Any, evaluator : Evaluator) -> bytes :
     """Applies modifications to a given MREA file"""
     try:
         raw = parse_exact(MREA, data)
@@ -69,22 +69,35 @@ def patch_mrea(data : bytes, identity : Any, area_index : Any, plan : Dict[str, 
         raise FormatError(f'RDS could not patch MREA {identity:016X}: {error}') from error
 
 
-def patch_world(data, identity, operations):
+def patch_world(data : bytes, identity : Any, operations : List[Dict[str, Any]]) -> bytes:
+    """Apply modifications to an MLVL file"""
+    # Parse MLVL data from bytes
     raw, envelope = read_world(data)
+
     for operation in operations:
+        # Skip all operations irrelevant to the current MLVL
         if operation['mlvl_id'] != identity:
             continue
+        
+        # Get operation's area index and check if it isn't out of bounds
         index = operation['area_index']
         if not 0 <= index < len(raw.area_layer_flags):
             raise FormatError('World-layer rule targets a missing area')
+
+        # Go through each layer to activate / deactivate
         flags = raw.area_layer_flags[index]
         for state, key in ((True, 'bits_to_activate'), (False, 'bits_to_deactivate')):
             for bit in operation[key]:
+                
+                # Check whether the bit is within the 64 layer limit
                 if not 0 <= bit < 64:
                     raise FormatError('Layer bit exceeds 64-bit mask')
+
+                # Set the bit to its new value
                 flags.original[bit] = state
                 if bit < len(flags):
                     flags[bit] = state
+
     return pad(MLVL.build(raw, target_game=GAME) + b'\xff' * envelope, 64, 255)
 
 
