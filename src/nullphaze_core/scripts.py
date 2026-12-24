@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from .binary import Reader, FormatError, pad, pack
 from .rds_scripts import RdsEvaluator
 from typing import Tuple, List, Dict, Any
+from retro_data_structures.enums.shared_enums import State, Message
 
 
 @dataclass
@@ -20,7 +21,7 @@ class Connection:
 class Instance:
     kind: str
     identity: int
-    connections: list
+    connections: List[Connection]
     properties: bytes
 
 
@@ -49,27 +50,65 @@ def parse_layer(data : bytes) -> Tuple[bytes, List[Instance]]:
     return data[:10], objects
 
 
-def encode_layer(header, objects, area_index):
+def encode_layer(header : bytes, objects : List[Instance], area_index : int) -> bytes :
+    """Puts a script layer into an MREA (SCLY or SGEN) header"""
     import construct as cs
     from retro_data_structures.formats.script_object import ScriptInstanceRaw, InstanceId
     from retro_data_structures.formats.script_object import Connection as RdsConnection
     from .rds_formats import SCRIPT_LAYER, Signal, GAME
+
+
+    # Check for header and area index validity
     if len(header) != 10 or not 0 <= area_index <= 255 or header[8] > 63:
         raise FormatError('Script instance address exceeds supported bit fields')
+
+
     instances = []
     for instance in objects:
+        # Check for script object validity
+        # NOTE : The numbers, Mason. What do they mean ?!
         if len(instance.kind) != 4 or not 0 <= instance.identity <= 65535:
             raise FormatError('Invalid script object identity')
+
         links = []
         for c in instance.connections:
+            # Check connection validity
+            # NOTE : Again, what do those numbers mean ?
             if len(c.state) != 4 or len(c.message) != 4 or not 0 <= c.target <= 65535:
                 raise FormatError('Invalid script connection')
-            links.append(RdsConnection(Signal(c.state), Signal(c.message),
-                InstanceId.new(0, area_index, c.target)))
-        instances.append(ScriptInstanceRaw(instance.kind,
-            InstanceId.new(header[8], area_index, instance.identity), tuple(links), instance.properties))
-    raw = cs.Container(unknown=header[4], layer_index=int.from_bytes(header[5:9], 'big'),
-        script_instances=instances)
+
+            # Collect and convert iterated connection as an RDS collection
+            links.append(
+                RdsConnection(
+                    # NOTE : Typing is inconsistent here ; we expect RDS's own data types, not strings.
+                    # This isn't something I can quickly fix without changing code ; Perhaps a constructor from a string ?
+                    Signal(c.state), 
+                    Signal(c.message),
+                    InstanceId.new(0, area_index, c.target)
+                )
+            )
+
+        # Collect instance with previously collected links
+        instances.append(
+            ScriptInstanceRaw(
+                instance.kind,
+                InstanceId.new(
+                    header[8],
+                    area_index, 
+                    instance.identity
+                ), 
+                tuple(links), 
+                instance.properties
+            )
+        )
+
+    # Collect all object info into a construct container for building
+    raw = cs.Container(
+        unknown = header[4], 
+        layer_index = int.from_bytes(header[5:9], 'big'),
+        script_instances=instances
+    )
+
     try:
         return pad(SCRIPT_LAYER.build(raw, target_game=GAME), 32)
     except (cs.ConstructError, ValueError, AssertionError) as error:
@@ -77,7 +116,7 @@ def encode_layer(header, objects, area_index):
 
 
 # NOTE : Not sure what the `rule`s are supposed to be. Can't infer types of `area_id` or `area_index` either
-def apply_layer(data : bytes, plan : Dict[str, Any], area_id : Any, area_index : Any, evaluator : Evaluator) -> bytes :
+def apply_layer(data : bytes, plan : Dict[str, Any], area_id : Any, area_index : int, evaluator : Evaluator) -> bytes :
     # Do nothing if the data isn't a generated script object
     if data[:4] == b'SGEN':
         return data
