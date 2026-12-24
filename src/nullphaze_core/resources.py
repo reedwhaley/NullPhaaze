@@ -33,7 +33,7 @@ def add_dependencies(data : bytes, dependencies : List[Dict[str, Any]]) -> bytes
 
 
 # NOTE : the `codec` argument is unused
-def patch_mrea(data : bytes, identity : Any, area_index : Any, plan : Dict[str, Any], codec : Any, evaluator : Evaluator) -> bytes :
+def patch_mrea(data : bytes, identity : Any, area_index : int, plan : Dict[str, Any], codec : Any, evaluator : Evaluator) -> bytes :
     """Applies modifications to a given MREA file"""
     try:
         raw = parse_exact(MREA, data)
