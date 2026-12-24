@@ -101,21 +101,42 @@ def patch_world(data : bytes, identity : Any, operations : List[Dict[str, Any]])
     return pad(MLVL.build(raw, target_game=GAME) + b'\xff' * envelope, 64, 255)
 
 
-def make_string_table(strings):
+def make_string_table(strings : List[str]) -> bytes:
+    """Builds an STRG given a list of strings. Only supports english language"""
     # Keep every occurrence in forward order. The native STRG loader streams
     # these records; RDS's general Strg writer deduplicates repeated strings
     # into backward offsets, which already caused a frontend crash here.
+
+    # Strings & offsets initialization
     strings = list(strings)
     offsets, offset = [], 0
+
+    # Compute offsets for each entry in the table
     for text in strings:
         offsets.append(offset)
         offset += 4 + len(text.encode('utf-8')) + 1
-    raw = cs.Container(header=cs.Container(version='prime3', language_count=1,
-        string_count=len(strings)), name_table={}, language_ids=['ENGL'],
-        language_table=[cs.Container(strings_size=sum(len(s.encode('utf-8'))+1 for s in strings),
-                                     string_offsets=offsets)], strings=strings)
+
+    # Initializing STRG instance
+    raw = cs.Container(
+        header = cs.Container(
+            version='prime3', 
+            language_count=1,
+            string_count=len(strings)
+        ),
+        name_table = {}, 
+        language_ids = ['ENGL'],
+        language_table = [
+            cs.Container(
+                strings_size = sum(len(s.encode('utf-8'))+1 for s in strings),
+                string_offsets = offsets)
+            ],
+            strings = strings
+        )
+
+    # Exporting the STRG as binary data
     built = STRG_V3.build(raw, target_game=GAME)
     logical = 32 + 4 * len(strings) + offset
+
     return pad(built[:logical], 64, 255)
 
 
