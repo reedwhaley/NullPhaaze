@@ -4,41 +4,67 @@
 # patch_tweaks.
 """RDS resource framing with explicit compatibility-preserving game edits."""
 import construct as cs
-from retro_data_structures.formats.mrea import _CATEGORY_ENCODINGS
+from scripts import Evaluator
+from retro_data_structures.formats.mrea import _CATEGORY_ENCODINGS, AreaDependencies
 from retro_data_structures.formats.strg import STRG_V3
+from retro_data_structures.base_resource import Dependency
 from .binary import FormatError, pad
 from .scripts import apply_layer
 from .rds_formats import GAME, MREA, MLVL, parse_exact, read_world
+from typing import List, Dict, Any
 
-
-def add_dependencies(data, dependencies):
+# NOTE : I can't figure out what type dependencies are ; 
+# Even though there is a `Dependency` class, it doesn't have the same operations used here
+def add_dependencies(data : bytes, dependencies : List[Any]) -> cs.Container :
+    """Adds given dependencies to the MREA dependency section of choice"""
+    # Parse the data according to the dependecy section schema in RDS
     schema = _CATEGORY_ENCODINGS['dependencies_section']
     raw = parse_exact(schema, data)
+
     # Append to the common tail; the existing per-layer offsets stay intact.
-    raw.dependencies.extend(cs.Container(asset_id=item['file_id'],
-        type=item['resource_type'].decode('ascii')) for item in dependencies
-        if item['resource_type'] != b'STRM')
+    raw.dependencies.extend(
+        cs.Container(
+            asset_id=item['file_id'],
+            type=item['resource_type'].decode('ascii')
+        ) 
+        for item in dependencies if item['resource_type'] != b'STRM'
+    )
     return schema.build(raw, target_game=GAME)
 
 
-def patch_mrea(data, identity, area_index, plan, codec, evaluator):
+# NOTE : the `codec` argument is unused
+def patch_mrea(data : bytes, identity : Any, area_index : Any, plan : Dict[str, Any], codec : Any, evaluator : Evaluator) -> cs.Container :
+    """Applies modifications to a given MREA file"""
     try:
         raw = parse_exact(MREA, data)
+
+        # Check MREA version
+        # NOTE : Suggest changing 30 to RDS's `MREAVersion.Corruption.value` for readability purposes
         if int(raw.version) != 30:
             raise FormatError('Expected Corruption MREA version 30')
+
+        # Check if all categories listed in the MREA are supposed to be accounted for
         known_categories = set(MREA._get_categories(raw.version))
         if set(raw.header.section_index) - known_categories:
             raise FormatError('Unknown MREA section category; refusing to discard its identity')
+
+        # Acquire required sections from the MREA, and check their presence
         layers = raw.raw_sections.get('script_layers_section')
         deps = raw.raw_sections.get('dependencies_section')
         if layers is None or deps is None:
             raise FormatError('Required MREA section index missing')
+
+        # Apply each layer
         for index, layer in enumerate(layers):
             layers[index] = apply_layer(layer, plan, identity, area_index, evaluator)
+
+        # Put additionnal dependencies in the MREA, if any
         additions = plan['dependency_patches'].get(str(identity), [])
         if additions:
             deps[0] = add_dependencies(deps[0], additions)
+
         return pad(MREA.build(raw, target_game=GAME), 64, 255)
+
     except (cs.ConstructError, ValueError, KeyError, IndexError, AssertionError) as error:
         raise FormatError(f'RDS could not patch MREA {identity:016X}: {error}') from error
 

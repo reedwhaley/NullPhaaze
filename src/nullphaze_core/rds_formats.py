@@ -18,6 +18,7 @@ from retro_data_structures.formats import mlvl, script_object
 from retro_data_structures.formats.mrea import MREAConstruct
 from retro_data_structures.game_check import Game
 from .binary import FormatError
+from typing import Tuple
 
 PINNED_RDS = '0.44.1+nullphaze.20261024'
 if importlib.metadata.version('retro-data-structures') != PINNED_RDS:
@@ -25,8 +26,9 @@ if importlib.metadata.version('retro-data-structures') != PINNED_RDS:
 
 GAME = Game.CORRUPTION
 
-
-def parse_exact(schema, data, *, padding=(0, 255)):
+# NOTE : Why is there an unnamed variadic argument in the function ?
+# NOTE : For padding, if the tuple is supposed to have variable length, I'd suggest using a list instead, as tuples don't support changing lengths
+def parse_exact(schema : cs.Construct, data : bytes, *, padding = (0, 255)) -> cs.Construct :
     """Read one bounded record and reject an unexplained trailing payload."""
     stream = io.BytesIO(data)
     try:
