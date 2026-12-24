@@ -140,13 +140,30 @@ def make_string_table(strings : List[str]) -> bytes:
     return pad(built[:logical], 64, 255)
 
 
-def patch_tweaks(data, evaluator):
+def patch_tweaks(data : bytes, evaluator : Evaluator) -> bytes:
+    """Updates the given NTWK file through the given evaluator"""
+    # NOTE : Especially given the retro modding wiki has no page for MP3's NTWK format,
+    # It's not very clear what this is doing... What does "resolving the tweak" mean ?
+
     from retro_data_structures.formats.ntwk import Ntwk
     # NTWK is a script container too. Resolve the tweak through its generated
     # property schema instead of finding a matching four-byte sequence.
+
+    # Parse NTWK data from given bytes
     obj = Ntwk.parse(data, GAME)
-    rule = [{'property_id': bytes.fromhex('19686BF6'), 'property_value':
-             {'kind': 'BPropertyValue', 'value': bytes.fromhex('42200000')}}]
+
+    # NOTE : This seems to be a constant rule. I don't know what it does, however...
+    rule = [
+        {
+            'property_id': bytes.fromhex('19686BF6'),
+            'property_value': {
+                'kind': 'BPropertyValue', 'value': bytes.fromhex('42200000')
+            }
+        }
+    ]
+
+    # Update script instances with the rule above
     for instance in obj.raw.script_instances:
         instance.base_property = evaluator.properties_for(instance.type, instance.base_property, rule)
+
     return obj.build()
