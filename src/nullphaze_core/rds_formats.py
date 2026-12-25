@@ -18,6 +18,7 @@ from retro_data_structures.formats import mlvl, script_object
 from retro_data_structures.formats.mrea import MREAConstruct
 from retro_data_structures.game_check import Game
 from .binary import FormatError
+from typing import Tuple
 
 PINNED_RDS = '0.44.1+nullphaze.20261024'
 if importlib.metadata.version('retro-data-structures') != PINNED_RDS:
@@ -25,8 +26,9 @@ if importlib.metadata.version('retro-data-structures') != PINNED_RDS:
 
 GAME = Game.CORRUPTION
 
-
-def parse_exact(schema, data, *, padding=(0, 255)):
+# NOTE : Why is there an unnamed variadic argument in the function ?
+# NOTE : For padding, if the tuple is supposed to have variable length, I'd suggest using a list instead, as tuples don't support changing lengths
+def parse_exact(schema : cs.Construct, data : bytes, *, padding = (0, 255)) -> cs.Container :
     """Read one bounded record and reject an unexplained trailing payload."""
     stream = io.BytesIO(data)
     try:
@@ -105,16 +107,37 @@ for index, field in enumerate(MLVL.subcons):
         MLVL._subcons['area_layer_flags'] = MLVL.subcons[index]
 
 
-def read_world(data):
+# NOTE : Why is the parsing function returning more than the parsed data with the tailing byte padding ?
+def read_world(data : bytes) -> Tuple[cs.Container, int]:
+    """Reads MLVL data from an extracted PAK resource, while stripping any tail-padding if present"""
     # Retail PAK entries may carry one extra FF alignment block after MLVL.
     # Strip only that verified envelope, never arbitrary unknown trailing data.
+    # NOTE : While I understand that this attempts to parse the whole data, and then if it fails the data minus tail-padding, 
+    # it's really not obvious from looking at the function
     for extra in (0, 32):
+        # If testing for tail-padding that isn't completely 0xFF, raise an error
         if extra and data[-extra:] != b'\xff' * extra:
             continue
+
+        # Cut tail-padding if first attempt has failed, then attempt parsing
         candidate = data[:-extra] if extra else data
         try:
             return parse_exact(MLVL, candidate), extra
         except FormatError:
+            # Only raise an error if attempting parse for cut-off tail-padding
             if extra:
                 raise
     raise FormatError('Unsupported Corruption world envelope')
+
+    ## SUGGESTION : This seems more like an application case for pattern-matching on the data ;
+    ## Here's what I would suggest :
+    ##
+    ## # We separate data into two slices : the truncated data, and the potential tail-padding
+    ## match data[:-32], data[-32:]:
+    ##  # We test this pattern first : is the tail-padding completely filled with padding bytes ?
+    ##  case truncated_data, tail_padding if tail_padding == b"\xFF"*32:
+    ##      return parse_exact(MLVL, truncated_data), 32
+    ##  # If not, we simply attempt to parse the full data
+    ##  case _, _:
+    ##      return parse_exact(MLVL, data), 0
+    ## # Exceptions will be entierly raised by `parse_exact`
