@@ -45,18 +45,26 @@ class Signal:
     value: str
 
 
+# NOTE : Why are we extending a private RDS class here ? Why do we need to retain the connections dropped by RDS ?
+# NOTE : Unless this is a deliberate choice from RDS's side, this sounds like an upstream change we could propose
 class LosslessInstance(script_object._ConstructScriptInstance):
+    """An instance of Script Object, without discarding unknown enum connections"""
     def _parse(self, stream, context, path):
         # The stock RDS instance reader drops connections with unknown enums.
         # I want those links retained, including dormant links we do not edit.
         # Use its raw record constructs and defer signal interpretation.
+
         header_schema, body_schema = script_object._EchoesRawScript
         header = header_schema.defersubcon._parsereport(stream, context, path)
         body = body_schema.defersubcon._parsereport(io.BytesIO(header.raw_data), context, path)
+
         return script_object.ScriptInstanceRaw(
             header.type, script_object.InstanceId(body.instance_id),
-            tuple(script_object.Connection(Signal(c.state), Signal(c.message),
-                                          script_object.InstanceId(c.target)) for c in body.connections),
+            tuple(script_object.Connection(
+                Signal(c.state), 
+                Signal(c.message),
+                script_object.InstanceId(c.target)
+            ) for c in body.connections),
             body.base_property,
         )
 
@@ -68,24 +76,28 @@ SCRIPT_LAYER.subcons[-1] = 'script_instances' / cs.PrefixedArray(cs.Int32ub, Los
 SCRIPT_LAYER._subcons['script_instances'] = SCRIPT_LAYER.subcons[-1]
 
 
+# NOTE : Unless this is a deliberate choice from RDS's side, this sounds like an upstream change we could propose
 class AlignedMrea(MREAConstruct):
     def _encode_compressed_blocks(self, data_sections, category_starts, context, path):
         # RDS pads sections during compression but records their original sizes.
         # Count the padding in both places so the next section starts correctly.
         for index, section in enumerate(data_sections):
             data_sections[index] = section + bytes(-len(section) % 32)
+
         return super()._encode_compressed_blocks(data_sections, category_starts, context, path)
 
 
 MREA = AlignedMrea()
 
 
+# NOTE : Which flags does this class represent ? In which context is it used ?
 class Flags(list):
     def __init__(self, values, original):
         super().__init__(values)
         self.original = original
 
 
+# NOTE : What is different from RDS's Layer flags here ? What is preseved ?
 class PreservedLayerFlags(mlvl.LayerFlags):
     def _decode(self, obj, context, path):
         full = list(reversed(obj.layer_flags))
