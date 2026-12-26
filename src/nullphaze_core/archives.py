@@ -46,17 +46,20 @@ class Resource:
         # If we already have memoized data, directly return it
         if self.data is not None:
             return self.data
+
         # Otherwise, read from the source file and memoize the result if ok
         # TODO : handle case where `self.source` is None
         with self.source.open('rb') as stream:
             stream.seek(self.offset)
             result = stream.read(self.size)
+
         if len(result) != self.size:
             raise FormatError('Resource source changed or is truncated')
+
         # TODO : memoize the read data once we've checked its validity
         return result
 
-    def updated(self, data, kind=None, compressed=None):
+    def updated(self, data : bytes, kind : bytes | None = None, compressed : bool | None = None) -> Resource :
         """
         Builds a new resource based on the current one. New resource is orphaned at creation
         Since data is directly provided, we can immediately memoize it for furure reads
@@ -70,8 +73,14 @@ class Resource:
         """
         data = pad(data, 64, 255)
         # TODO : make the None checks consistent accross both kwargs
-        return replace(self, size=len(data), data=data, source=None, offset=0,
-                       kind=kind or self.kind, compressed=self.compressed if compressed is None else compressed)
+        return replace(self, 
+            size = len(data), 
+            data = data, 
+            source = None, 
+            offset = 0,
+            kind = kind or self.kind, 
+            compressed = self.compressed if compressed is None else compressed
+        )
 
     def copy_to(self, destination : BinaryIO, streams : Dict[Path, BinaryIO]) -> None:
         """
@@ -94,13 +103,16 @@ class Resource:
         if self.data is not None:
             destination.write(self.data)
             return
+
         # Otherwise, read it, then write it to the destination 
         # TODO : Replace this with `destination.write(self.read())`
         if self.source not in streams:
             streams[self.source] = self.source.open('rb')
+
         stream = streams[self.source]
         stream.seek(self.offset)
         remaining = self.size
+
         while remaining:
             block = stream.read(min(remaining, 1024*1024))
             if not block:
@@ -114,7 +126,7 @@ class Archive:
     Represents a lazily parsed PAK file. Wrapper for RDS's `PakNoData` class
     """
     # TODO : Define all the fields initialized in __init__ here, along with their types
-    def __init__(self, path : Any) -> None:
+    def __init__(self, path : Path) -> None:
         self.path = Path(path)
         size = self.path.stat().st_size
         
@@ -133,6 +145,7 @@ class Archive:
         toc = metadata.table_of_contents
         if set(toc) != {'STRG', 'RSHD', 'DATA'} or any(toc[k] % 64 for k in toc):
             raise FormatError('Invalid PAK section table')
+
         ## NOTE : In Python, fields and methods starting with and _underscore are meant to have private visibility, like in C++ or Java.
         ## While Python allows reading the field, it is to be treated as such, and shouldn't be accessed this way
         ## Granted, when I wrote the RDS code for PAKs, PakNoData's position fields were only meant to support RDS's eager parsing,
@@ -154,19 +167,20 @@ class Archive:
                 entry.compressed, entry.size, self.path, data_start + entry.offset))
 
     @property
-    def names(self):
+    def names(self) -> bytes :
         ## NOTE : I don't understand this function. Why not simply return the list of names in named_resources ?
         schema = next(field.subcon for field in PAKNoData.subcons if field.name == 'named_resources')
         return schema.build(self.metadata.named_resources, target_game=GAME)
 
     @names.setter
-    def names(self, value):
+    def names(self, value : bytes) -> None:
         ## NOTE : Same as the getter above. What is schema and why is it obtained through the `next` of an iterator with only one element ? 
         from .rds_formats import parse_exact
+
         schema = next(field.subcon for field in PAKNoData.subcons if field.name == 'named_resources')
         self.metadata.named_resources = parse_exact(schema, value)
 
-    def write(self, destination : Any, resources : List[Resource], clear : bool = False) -> None:
+    def write(self, destination : Path, resources : List[Resource], clear : bool = False) -> None:
         """
         Writes the modeled PAK file into the filesystem
 
@@ -176,10 +190,13 @@ class Archive:
         - clear : Whether to clear all the names of named resources. Defaults to False
         """
         from .rds_directory import write_records
+
         resources = list(resources)
         records, offset = [], 0
+
         for resource in resources:
             records.append((resource, offset))
             offset += resource.size
+
         ## NOTE : I will have things to say about this function later
         write_records(self, destination, records, resources, clear)
