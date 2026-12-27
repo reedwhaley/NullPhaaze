@@ -18,7 +18,7 @@ def pad(data : bytes, alignment : int, fill : int = 0) -> bytes :
 
 
 # NOTE : A similar function exists in rule_values, but without the error handling conversion
-def pack(fmt : str, *values : List[Any]) -> bytes:
+def pack(fmt : str, *values : Any) -> bytes:
     """A shortcut to struct's pack implementation, converting its errors into FormatErrors"""
     try:
         return struct.pack('>'+fmt, *values)
