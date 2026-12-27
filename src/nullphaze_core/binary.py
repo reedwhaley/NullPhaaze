@@ -27,6 +27,7 @@ def pack(fmt : str, *values : List[Any]) -> bytes:
 
 
 class Reader:
+    """Handles reading a stream of bytes for parsing purposes"""
     def __init__(self, data : Buffer) -> None:
         self.data = memoryview(data)
         self.pos = 0
@@ -77,12 +78,19 @@ class Reader:
 
         return count
 
-    def align(self, alignment):
+    # NOTE : The method name is slightly misleading, as it doesn't imply a return value.
+    # Perhaps "read_to_alignment" works
+    def align(self, alignment : int) -> bytes:
+        """Reads enough bytes to reach the desired alignments"""
         return self.read((-self.pos) % alignment)
 
     def cstring(self):
+        """Read a null-terminated string"""
         start = self.pos
+
+        # NOTE : Again, you're not calling the method here, I don't know how this function works then
         while self.remaining:
             if self.u8() == 0:
                 return self.data[start:self.pos-1].tobytes().decode('utf-8')
+
         raise FormatError('Unterminated string')
