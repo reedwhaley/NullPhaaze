@@ -84,7 +84,7 @@ class Reader:
         """Reads enough bytes to reach the desired alignments"""
         return self.read((-self.pos) % alignment)
 
-    def cstring(self):
+    def cstring(self) -> str:
         """Read a null-terminated string"""
         start = self.pos
 

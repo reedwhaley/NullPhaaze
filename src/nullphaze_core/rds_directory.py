@@ -8,7 +8,7 @@ from retro_data_structures.formats.pak_wii import PAKNoData
 from .binary import FormatError
 from .rds_formats import GAME
 from typing import List, Any, Tuple, Dict, BinaryIO
-from archives import Archive, Resource
+from .archives import Archive, Resource
 
 
 def write_records(archive : Archive, destination : Path, records : List[Tuple[Resource, int]], payloads : List[Any], clear : bool = False) -> None :

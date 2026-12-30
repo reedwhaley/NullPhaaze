@@ -97,8 +97,6 @@ class Codec:
         # NOTE : Numbers
         # Organize chunks sequentially with respect to the data
         for offset in range(0, len(data), 16384):
-            # NOTE : I have a hunch this number is the max size of an LZO chunk
-            # However, this is applied to UNCOMPRESSED data, whose size after compression is completely unknown beforehand
             chunk = data[offset:offset+16384]
             encoded = self.compress(chunk)
 
