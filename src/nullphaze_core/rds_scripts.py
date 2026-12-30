@@ -42,7 +42,7 @@ GAME = Game.CORRUPTION
 class FieldStream(io.BytesIO):
     """Observe only schema decoder header reads, never search arbitrary payloads."""
 
-    def __init__(self, data : bytes):
+    def __init__(self, data : bytes) -> None:
         super().__init__(data)
         self.fields : List[Dict[str, Any]] = []
 

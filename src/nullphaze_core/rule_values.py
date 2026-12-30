@@ -7,10 +7,10 @@ import random
 import struct
 from .binary import FormatError
 from typing import Dict, Any
-from scripts import Instance, Connection
+from .scripts import Instance, Connection
 
 
-def pack(fmt, *values):
+def pack(fmt, *values : Any) -> Any:
     """A shortcut to struct's pack function"""
     return struct.pack(">" + fmt, *values)
 
@@ -46,7 +46,7 @@ def selected(operation : Dict[str, Any], area : Any, layer : int, instance : Ins
 # NOTE : Again, I'm getting mixed signals on what this class does.
 # It seems to evaluate an expression, but it seems more like deserialization than anything ?
 class Evaluator:
-    def __init__(self, seed : Any = None):
+    def __init__(self, seed : Any = None) -> None:
         self.random = random.Random(seed)
         self.cursors : Dict[int, Any] = {}
         self.propertyWrites = 0

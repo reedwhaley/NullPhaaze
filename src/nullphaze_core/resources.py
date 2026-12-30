@@ -4,7 +4,7 @@
 # patch_tweaks.
 """RDS resource framing with explicit compatibility-preserving game edits."""
 import construct as cs
-from scripts import Evaluator
+from .scripts import Evaluator
 from retro_data_structures.formats.mrea import _CATEGORY_ENCODINGS, AreaDependencies
 from retro_data_structures.formats.strg import STRG_V3
 from retro_data_structures.base_resource import Dependency

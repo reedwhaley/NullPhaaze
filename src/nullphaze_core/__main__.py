@@ -11,7 +11,7 @@ from .engine import export
 from .planner import Options
 
 
-def main(argv=None):
+def main(argv=None) -> int:
     ## --- Argument parsing ---
 
     parser = argparse.ArgumentParser(prog='nullphaaze-core')

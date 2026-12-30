@@ -24,7 +24,7 @@ def catalog() -> Dict[str, Any]:
 # I need to explicitly define this type because it's recursive
 type DecodeReturn = bytes | List[DecodeReturn]
 # NOTE : It shouldn't be this function's responsability to also handle lists of values. list(map(decode, l)) does that just fine
-def decode(value : Dict[str, Any] | List[Dict[str, Any]]) -> DecodeReturn :
+def decode(value : Dict[str, Any] | List[Dict[str, Any]]) -> Any:
     """Decodes a value into bytes ?"""
     if isinstance(value, dict):
         if set(value) == {'$bytes'}:
@@ -43,7 +43,7 @@ def decode(value : Dict[str, Any] | List[Dict[str, Any]]) -> DecodeReturn :
     return value
 
 
-def recipe(key : str) -> DecodeReturn:
+def recipe(key : str) -> Any:
     """Returns the recipe for a given key"""
     return decode(catalog()['recipes'][key])
 

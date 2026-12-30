@@ -8,7 +8,7 @@ from retro_data_structures.asset_manager import AssetManager
 from retro_data_structures.file_provider import PathFileProvider
 from retro_data_structures.game_check import Game
 from retro_data_structures.base_resource import RawResource, AssetId
-from archives import Archive, Resource
+from .archives import Archive, Resource
 from typing import Iterator, List, Any, Dict, Tuple
 
 
@@ -21,7 +21,9 @@ class AllowlistedProvider(PathFileProvider):
     # NOTE : I don't understand how this relates to PathFileProvider's rglob implementation,
     # Or even how it relates to Pathlib's function either. Why do we need a pattern only to 
     # iterate over already collected archives instead of recursively in a file arborescence ?
-    def rglob(self, pattern : str) -> Iterator[Archive]:
+    # NOTE : Inheritance imposes a compatible return type with PathFileProvider, thus Iterator[str], 
+    # which is incompatible with Iterator[Archive]
+    def rglob(self, pattern : str) -> Any:
         """Iterates over the provider's archives"""
         if pattern == "*.pak":
             yield from self.archives
@@ -30,7 +32,7 @@ class AllowlistedProvider(PathFileProvider):
 
 # NOTE : The argument name `strings` is a little misleading when compared to its type ; maybe `string_tables` could work ?
 # NOTE : Given the function specializes in STRG resources, maybe appending `_string_tables` could make for a better name ?
-def register_generated(source : Path, archives : List[Archive], strings : Dict[AssetId, Resource]) -> Tuple[AssetManager, List[Dict[str, Any]]]:
+def register_generated(source : Path, archives : Any, strings : Dict[AssetId, Resource]) -> Tuple[AssetManager, List[Dict[str, Any]]]:
     manager = AssetManager(AllowlistedProvider(source, archives), Game.CORRUPTION)
     receipt = []
 

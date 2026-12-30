@@ -12,7 +12,7 @@ from pathlib import Path
 import shutil
 import tempfile
 from .binary import FormatError
-from typing import Any, List, Dict, Tuple
+from typing import Any, List, Dict, Tuple, Self, Type
 
 # NOTE : The function name is slightly misleading, the checksum is the pre-calculated hash
 # Here, we compute the hash of the file. Perhaps just "file_hash" works, as no testing is done here
@@ -23,7 +23,7 @@ def checksum(path : Path) -> str:
 
 
 # NOTE : Why do we not want to support links ? I don't really see a reason they could cause trouble
-def reject_links(path):
+def reject_links(path) -> None:
     """Raises an error if the given path contains a link, symbolic or hard"""
     for item in (path, *path.parents):
         if item.is_symlink() or getattr(item, 'is_junction', lambda: False)():
@@ -99,16 +99,16 @@ class Session:
         self.staging = None
         self.committed = False
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         self.staging = Path(tempfile.mkdtemp(prefix='.nullphaze-core-', suffix='.staging', dir=self.output.parent))
         return self
 
-    def commit(self):
+    def commit(self) -> None:
         """Renames the temporary staging area into the output"""
         rename_exclusive(self.staging, self.output)
         self.committed = True
 
-    def __exit__(self, exception_type, exception, traceback):
+    def __exit__(self, exception_type : Type, exception : Exception, traceback : Any) -> None:
         if self.committed or self.staging is None:
             return
         if self.staging.parent != self.output.parent or not self.staging.name.startswith('.nullphaze-core-'):

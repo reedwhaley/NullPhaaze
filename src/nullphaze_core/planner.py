@@ -74,7 +74,7 @@ def decode_layout(text : str) -> Iterable[Any]:
 
 
 # NOTE : Again, a custom, hexadecimal encoding makes the patcher harder to use for no reason
-def inventory_values(text : str):
+def inventory_values(text : str) -> Dict[Any, Any]:
     """Decodes an inventory string into a starting inventory"""
     data = catalog()
 
@@ -126,7 +126,7 @@ def starting_ids(options : Options) -> Tuple[int, int]:
 
 
 @lru_cache(maxsize=1)
-def dependency_graph():
+def dependency_graph() -> Any:
     """Fetch dependencies from catalog"""
     return decode(catalog()['dependencies'])
 
@@ -182,7 +182,7 @@ def item_dependencies(item_index : Any, physical : bool) -> List[Dict[str, Any]]
     return result
 
 
-def presentation_item(item_index):
+def presentation_item(item_index) -> Any:
     """Use the catalog's native visuals, including both ship missile variants."""
     return decode(catalog()['items'][item_index])
 
@@ -226,7 +226,7 @@ def dependency_order(requested : Iterable[Dict[str, Any]]) -> List[Any]:
     return ordered
 
 
-def build_plan(options : Options, placements=None):
+def build_plan(options : Options, placements : List[Any] | None = None) -> Tuple[Dict[str, Any], List[Any]]:
     from .patches.frontend import apply_frontend
     from .patches.starting_items import apply_start
     from .patches.worlds import apply_worlds
