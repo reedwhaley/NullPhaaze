@@ -35,6 +35,21 @@ game files are unnecessary to build the backend. A patch operation requires the
 user's verified USA revision-0 extracted `DATA/files`, a native layout and a new
 output directory. The core writes the patched PAKs and NTWK; CDV owns image export.
 
+## Testing
+
+Test rely on the [pytest](https://docs.pytest.org/en/stable/) framework. To run tests, 
+install it alongside build requirements :
+
+```bash
+python -m pip install -U pytest
+```
+
+After installing, simply run tests using `pytest`
+
+```bash
+pytest
+```
+
 ## Apply the integration
 
 Use an isolated copy of the October 29 `.14r2` NullPhaaze repository, with `cdv/`
